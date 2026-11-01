@@ -2,13 +2,15 @@ use std::fs::File;
 use std::io::Read;
 use std::str::FromStr;
 
-use chrono::{Datelike, FixedOffset as ChronoFixedOffset, NaiveDate, Timelike, Utc as ChronoUtc};
+#[cfg(feature = "std")]
+use chrono::FixedOffset as ChronoFixedOffset;
+use chrono::{Datelike, NaiveDate, Timelike, Utc as ChronoUtc};
 use strum::EnumMessage;
 
 use speedate::{
-    float_parse_bytes, float_parse_str, int_parse_bytes, int_parse_str, Date, DateConfig, DateConfigBuilder, DateTime,
-    DateTimeConfig, DateTimeConfigBuilder, Duration, IntFloat, MicrosecondsPrecisionOverflowBehavior, ParseError, Time,
-    TimeConfig, TimeConfigBuilder, TimestampUnit,
+    Date, DateConfig, DateConfigBuilder, DateTime, DateTimeConfig, DateTimeConfigBuilder, Duration, IntFloat,
+    MicrosecondsPrecisionOverflowBehavior, ParseError, Time, TimeConfig, TimeConfigBuilder, TimestampUnit,
+    float_parse_bytes, float_parse_str, int_parse_bytes, int_parse_str,
 };
 
 /// macro for expected values
@@ -330,6 +332,7 @@ date_from_timestamp! {
 }
 
 #[test]
+#[cfg(feature = "std")]
 fn date_today() {
     let today = Date::today(0).unwrap();
     let chrono_now = ChronoUtc::now();
@@ -344,6 +347,7 @@ fn date_today() {
 }
 
 #[test]
+#[cfg(feature = "std")]
 fn date_today_offset() {
     for offset in (-86399..86399).step_by(1000) {
         let today = Date::today(offset).unwrap();
@@ -501,6 +505,7 @@ fn datetime_watershed() {
 }
 
 #[test]
+#[cfg(feature = "std")]
 fn datetime_now() {
     let speedate_now = DateTime::now(0).unwrap();
     let chrono_now = ChronoUtc::now();
@@ -509,6 +514,7 @@ fn datetime_now() {
 }
 
 #[test]
+#[cfg(feature = "std")]
 fn datetime_now_offset() {
     let speedate_now = DateTime::now(3600).unwrap();
     let chrono_now = ChronoUtc::now();
@@ -1349,7 +1355,7 @@ int_ok_tests! {
     small_neg: "-123", -123;
     small_plus: "+123", 123;
     large: "1585201087123789", 1585201087123789;
-    // big_neg: "-09223372036854775808", -09223372036854775808;
+    big_neg: "-09223372036854775808", i64::MIN;
 }
 
 macro_rules! int_err_tests {
@@ -1369,8 +1375,11 @@ int_err_tests! {
     text: "xxx";
     double_neg: "--1";
     empty: "";
-    too_big: "092233720368547758089";
-    too_big_neg: "-092233720368547758089";
+    too_big: "92233720368547758089";
+    too_big_neg: "-92233720368547758089";
+    wraps_past_u64: "18446744073709551616";
+    wraps_into_range: "18446745728355951616";
+    wraps_from_two: "20000000000000000000";
 }
 
 macro_rules! float_ok_tests {
@@ -1398,6 +1407,7 @@ float_ok_tests! {
     big_int: "1585201087123789", "Int(1585201087123789)";
     big_int_ones: "1111111111111111", "Int(1111111111111111)";
     big_float: "111111111.11111", "Float(111111111.11111)";
+    huge_float: "1111111111111111111111111111.11111", "Float(1.111111111111111e27)";
 }
 
 macro_rules! float_err_tests {
@@ -1693,4 +1703,117 @@ fn test_datetime_from_timestamp_negative_millisecond() {
     )
     .unwrap();
     assert_eq!(dt.to_string(), "1969-12-31T23:59:59.999000");
+}
+
+#[test]
+fn test_datetime_from_float_negative_fraction() {
+    use speedate::{DateTime, TimestampUnit};
+
+    let cases = [
+        (TimestampUnit::Second, 0.125, "1970-01-01T00:00:00.125000"),
+        (TimestampUnit::Second, -0.125, "1969-12-31T23:59:59.875000"),
+        (TimestampUnit::Second, -0.5, "1969-12-31T23:59:59.500000"),
+        (TimestampUnit::Second, -1.0, "1969-12-31T23:59:59"),
+        (TimestampUnit::Second, -1.125, "1969-12-31T23:59:58.875000"),
+        (TimestampUnit::Second, -1_654_619_320.25, "1917-07-27T07:31:19.750000"),
+        // rounds up to the next whole second:
+        (TimestampUnit::Second, -0.0000004, "1970-01-01T00:00:00"),
+        (TimestampUnit::Millisecond, 125.5, "1970-01-01T00:00:00.125500"),
+        (TimestampUnit::Millisecond, -125.5, "1969-12-31T23:59:59.874500"),
+        (TimestampUnit::Millisecond, -0.25, "1969-12-31T23:59:59.999750"),
+        (TimestampUnit::Infer, -0.125, "1969-12-31T23:59:59.875000"),
+        (TimestampUnit::Infer, -1.125, "1969-12-31T23:59:58.875000"),
+        // inferred as milliseconds:
+        (TimestampUnit::Infer, -20_000_000_000.25, "1969-05-14T12:26:39.999750"),
+    ];
+    for (unit, timestamp, expected) in cases {
+        let config = DateTimeConfigBuilder::new().timestamp_unit(unit).build();
+        let dt = DateTime::from_float_with_config(timestamp, &config).unwrap();
+        assert_eq!(dt.to_string(), expected, "timestamp: {timestamp}, unit: {unit:?}");
+    }
+}
+
+#[test]
+fn test_datetime_from_float_matches_parse_str() {
+    use speedate::DateTime;
+
+    // the string path already handles negative fractions correctly; the float path should agree with it
+    for timestamp in [
+        "-0.125",
+        "-0.875",
+        "-1.125",
+        "-59.999999",
+        "-1654619320.000123",
+        "-20000000000.25",
+    ] {
+        let from_str = DateTime::parse_str(timestamp).unwrap();
+        let from_float = DateTime::from_float_with_config(timestamp.parse().unwrap(), &Default::default()).unwrap();
+        assert_eq!(from_float, from_str, "timestamp: {timestamp}");
+    }
+}
+
+#[test]
+fn test_datetime_parse_float_str_timestamp_unit() {
+    use speedate::{DateTime, TimestampUnit};
+
+    let cases = [
+        (TimestampUnit::Millisecond, "125.5", "1970-01-01T00:00:00.125500"),
+        (TimestampUnit::Millisecond, "-125.5", "1969-12-31T23:59:59.874500"),
+        (
+            TimestampUnit::Millisecond,
+            "30000000000000.5",
+            "2920-08-30T05:20:00.000500",
+        ),
+        // above the watershed, but the unit is explicitly seconds:
+        (TimestampUnit::Second, "20000000001.5", "2603-10-11T11:33:21.500000"),
+        // inferred as milliseconds, and must not be inferred again once converted to seconds:
+        (TimestampUnit::Infer, "30000000000000.5", "2920-08-30T05:20:00.000500"),
+        // inferred as milliseconds, although the integer part alone is not above the watershed:
+        (TimestampUnit::Infer, "20000000000.5", "1970-08-20T11:33:20.000500"),
+    ];
+    for (unit, timestamp, expected) in cases {
+        let config = DateTimeConfigBuilder::new().timestamp_unit(unit).build();
+        let from_str = DateTime::parse_str_with_config(timestamp, &config).unwrap();
+        assert_eq!(from_str.to_string(), expected, "timestamp: {timestamp}, unit: {unit:?}");
+        let from_float = DateTime::from_float_with_config(timestamp.parse().unwrap(), &config).unwrap();
+        assert_eq!(
+            from_float.to_string(),
+            expected,
+            "timestamp: {timestamp}, unit: {unit:?}"
+        );
+    }
+}
+
+#[test]
+fn test_datetime_parse_float_str_fraction_too_long() {
+    use speedate::{DateTime, TimestampUnit};
+
+    let cases = [
+        (
+            TimestampUnit::Millisecond,
+            "125.1234",
+            ParseError::MillisecondFractionTooLong,
+        ),
+        (
+            TimestampUnit::Second,
+            "20000000001.1234567",
+            ParseError::SecondFractionTooLong,
+        ),
+        (
+            TimestampUnit::Infer,
+            "20000000001.1234",
+            ParseError::MillisecondFractionTooLong,
+        ),
+        (TimestampUnit::Infer, "125.1234567", ParseError::SecondFractionTooLong),
+    ];
+    for (unit, timestamp, expected) in cases {
+        let config = DateTimeConfigBuilder::new().timestamp_unit(unit).build();
+        let err = DateTime::parse_str_with_config(timestamp, &config).unwrap_err();
+        assert_eq!(err, expected, "timestamp: {timestamp}, unit: {unit:?}");
+    }
+    // within the allowed precision:
+    let config = DateTimeConfigBuilder::new()
+        .timestamp_unit(TimestampUnit::Second)
+        .build();
+    assert!(DateTime::parse_str_with_config("20000000001.123", &config).is_ok());
 }
