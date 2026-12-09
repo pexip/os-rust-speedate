@@ -1,3 +1,18 @@
+rust-speedate (0.18.0-1) unstable; urgency=medium
+
+  * Team upload.
+  * Package speedate 0.18.0 from crates.io using debcargo 2.8.4
+  * Drop relax-strum.patch, applied upstream.
+
+ -- Simon Quigley <tsimonq2@debian.org>  Sat, 31 Oct 2026 20:58:28 -0500
+
+rust-speedate (0.17.0-2) unstable; urgency=medium
+
+  * Team upload.
+  * Package speedate 0.17.0 from crates.io using debcargo 2.8.4
+
+ -- Simon Quigley <tsimonq2@debian.org>  Mon, 03 Aug 2026 12:51:33 -0500
+
 rust-speedate (0.17.0-1+pexip25u1) pexip-trixie; urgency=medium
 
   * Fix up versioning

@@ -5,15 +5,15 @@ Source: https://github.com/pydantic/speedate/
 
 Files: *
 Copyright: 2022 Samuel Colvin <s@muelcolvin.com>
-License: MIT
+License: Expat
 
 Files: debian/*
 Copyright:
- 2024 Debian Rust Maintainers <pkg-rust-maintainers@alioth-lists.debian.net>
+ 2024-2026 Debian Rust Maintainers <pkg-rust-maintainers@alioth-lists.debian.net>
  2024 Timo Röhling <roehling@debian.org>
-License: MIT
+License: Expat
 
-License: MIT
+License: Expat
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal
  in the Software without restriction, including without limitation the rights
