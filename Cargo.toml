@@ -10,9 +10,10 @@
 # See Cargo.toml.orig for the original contents.
 
 [package]
-edition = "2021"
+edition = "2024"
+rust-version = "1.88"
 name = "speedate"
-version = "0.17.0"
+version = "0.18.0"
 authors = ["Samuel Colvin <s@muelcolvin.com>"]
 build = false
 autolib = false
@@ -37,6 +38,10 @@ categories = [
 license = "MIT"
 repository = "https://github.com/pydantic/speedate/"
 
+[features]
+default = ["std"]
+std = []
+
 [lib]
 name = "speedate"
 path = "src/lib.rs"
@@ -49,21 +54,27 @@ path = "tests/main.rs"
 name = "main"
 path = "benches/main.rs"
 
+[dependencies.arrayvec]
+version = "0.7.8"
+default-features = false
+
 [dependencies.lexical-parse-float]
-version = "1.0.5"
+version = "1.0.6"
+default-features = false
 
 [dependencies.strum]
-version = "0.27"
+version = "0.28"
 features = ["derive"]
+default-features = false
 
 [dependencies.strum_macros]
-version = "0.27"
+version = "0.28"
 
 [dev-dependencies.chrono]
-version = "0.4.19"
+version = "0.4.45"
 
 [dev-dependencies.iso8601]
-version = "0.6.1"
+version = "0.6.6"
 
 [dev-dependencies.paste]
-version = "1.0.7"
+version = "1.0.15"

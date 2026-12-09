@@ -1,10 +1,10 @@
-use std::cmp::Ordering;
-use std::default::Default;
-use std::fmt;
-use std::str::FromStr;
+use core::cmp::Ordering;
+use core::default::Default;
+use core::fmt;
+use core::str::FromStr;
 
 use crate::config::TimeConfigBuilder;
-use crate::{get_digit, get_digit_unchecked, ConfigError, ParseError, TimeConfig};
+use crate::{ConfigError, ParseError, TimeConfig, get_digit, get_digit_unchecked};
 
 /// A Time
 ///
@@ -47,13 +47,13 @@ impl fmt::Display for Time {
             crate::display_num_buf(2, 3, self.minute as u32, &mut buf);
             crate::display_num_buf(2, 6, self.second as u32, &mut buf);
             crate::display_num_buf(6, 9, self.microsecond, &mut buf);
-            f.write_str(std::str::from_utf8(&buf[..]).unwrap())?
+            f.write_str(core::str::from_utf8(&buf[..]).unwrap())?
         } else {
             let mut buf: [u8; 8] = *b"00:00:00";
             crate::display_num_buf(2, 0, self.hour as u32, &mut buf);
             crate::display_num_buf(2, 3, self.minute as u32, &mut buf);
             crate::display_num_buf(2, 6, self.second as u32, &mut buf);
-            f.write_str(std::str::from_utf8(&buf[..]).unwrap())?
+            f.write_str(core::str::from_utf8(&buf[..]).unwrap())?
         }
         if let Some(tz_offset) = self.tz_offset {
             if tz_offset == 0 {
@@ -69,7 +69,7 @@ impl fmt::Display for Time {
                 }
                 crate::display_num_buf(2, 1, hours.unsigned_abs(), &mut buf);
                 crate::display_num_buf(2, 4, minutes.unsigned_abs(), &mut buf);
-                f.write_str(std::str::from_utf8(&buf[..]).unwrap())?;
+                f.write_str(core::str::from_utf8(&buf[..]).unwrap())?;
             }
         }
         Ok(())
@@ -430,10 +430,10 @@ impl Time {
     /// assert_eq!(t2.to_string(), "12:13:14-08:00");
     /// ```
     pub fn with_timezone_offset(&self, tz_offset: Option<i32>) -> Result<Self, ParseError> {
-        if let Some(offset_val) = tz_offset {
-            if offset_val.abs() >= 24 * 3600 {
-                return Err(ParseError::OutOfRangeTz);
-            }
+        if let Some(offset_val) = tz_offset
+            && offset_val.abs() >= 24 * 3600
+        {
+            return Err(ParseError::OutOfRangeTz);
         }
         let mut time = *self;
         time.tz_offset = tz_offset;
@@ -552,7 +552,7 @@ impl PureTime {
                             match config.microseconds_precision_overflow_behavior {
                                 MicrosecondsPrecisionOverflowBehavior::Truncate => continue,
                                 MicrosecondsPrecisionOverflowBehavior::Error => {
-                                    return Err(ParseError::SecondFractionTooLong)
+                                    return Err(ParseError::SecondFractionTooLong);
                                 }
                             }
                         }
@@ -594,10 +594,12 @@ pub enum MicrosecondsPrecisionOverflowBehavior {
 impl FromStr for MicrosecondsPrecisionOverflowBehavior {
     type Err = ConfigError;
     fn from_str(value: &str) -> Result<Self, ConfigError> {
-        match value.to_lowercase().as_str() {
-            "truncate" => Ok(Self::Truncate),
-            "error" => Ok(Self::Error),
-            _ => Err(ConfigError::UnknownMicrosecondsPrecisionOverflowBehaviorString),
+        if value.eq_ignore_ascii_case("truncate") {
+            Ok(Self::Truncate)
+        } else if value.eq_ignore_ascii_case("error") {
+            Ok(Self::Error)
+        } else {
+            Err(ConfigError::UnknownMicrosecondsPrecisionOverflowBehaviorString)
         }
     }
 }
